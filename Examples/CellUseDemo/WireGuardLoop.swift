@@ -67,21 +67,28 @@ private struct ExportPicker: UIViewControllerRepresentable {
     func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
 }
 
+private struct ExportFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
 struct WireGuardExport: View {
-    @State private var url: URL?
-    @State private var exporting = false
+    // sheet(item:) hands the file to the picker. With isPresented the first
+    // presentation captured a nil URL and showed a blank sheet.
+    @State private var file: ExportFile?
+    @State private var saved: URL?
     @State private var failed = false
     var body: some View {
         VStack(spacing:8) {
             Button("Export SkyDive.conf") {
-                do { url = try WireGuardLoop.exportURL(); exporting = true }
+                do { let url = try WireGuardLoop.exportURL(); saved = url; file = ExportFile(url:url) }
                 catch { failed = true }
             }.buttonStyle(.bordered)
             Text("Save to On My iPhone. Import in WireGuard, then delete the file. It contains a private key.").font(.footnote)
             if failed { Text("Unlock your phone and try exporting again.").foregroundStyle(.red) }
-        }.sheet(isPresented:$exporting,onDismiss:{
-            if let url { try? FileManager.default.removeItem(at:url) }
-            url = nil
-        }) { if let url { ExportPicker(url:url) } }
+        }.sheet(item:$file,onDismiss:{
+            if let saved { try? FileManager.default.removeItem(at:saved) }
+            saved = nil
+        }) { ExportPicker(url:$0.url) }
     }
 }

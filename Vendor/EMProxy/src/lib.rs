@@ -108,6 +108,7 @@ fn start_loopback(bind_addr: SocketAddrV4, server_private: &str, client_public: 
 
     let join_handle = std::thread::spawn(move || {
         let mut ready = false;
+        let mut last_rekey: Option<std::time::Instant> = None;
         loop {
             // Attempt to read from the UDP socket
             match socket.set_read_timeout(Some(std::time::Duration::from_millis(50))) {
@@ -135,6 +136,19 @@ fn start_loopback(bind_addr: SocketAddrV4, server_private: &str, client_public: 
                         }
                         boringtun::noise::TunnResult::Err(e) => {
                             log_msg(2, format!("Decapsulation error: {:?}", e));
+                            // After a relay restart WireGuard keeps using the old session for
+                            // about 15 seconds. Start a new handshake at once instead of waiting.
+                            if last_rekey.map_or(true, |t| t.elapsed() >= std::time::Duration::from_secs(1)) {
+                                last_rekey = Some(std::time::Instant::now());
+                                let mut hello = [0_u8; 2048];
+                                if let boringtun::noise::TunnResult::WriteToNetwork(b) =
+                                    tun.format_handshake_initiation(&mut hello, true)
+                                {
+                                    if let Err(e) = socket.send_to(b, endpoint) {
+                                        log_msg(3, format!("Error sending UDP packet: {:?}", e));
+                                    }
+                                }
+                            }
                         }
                         boringtun::noise::TunnResult::WriteToNetwork(b) => {
                             if let Err(e) = socket.send_to(b, endpoint) {
