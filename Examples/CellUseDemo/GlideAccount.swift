@@ -207,7 +207,7 @@ struct SessionVault {
         After verifying the drop, use Home to finish editing if needed.
         Verify the final placement, and never move another icon to make room.
         """
-        func session(_ background: String) -> [String:Any] { ["type":"skydive","computer":computer,"context":"""
+        func sessionFields(_ background: String) -> [String:Any] { ["type":"skydive","computer":computer,"context":"""
         You control an iPhone in portrait at \(width)x\(height) pixels. Wait for the user's spoken instruction.
         You start inside Skydive on its listening screen. Do nothing until the user speaks. Never tap Skydive controls.
         \(launch)
@@ -267,12 +267,12 @@ struct SessionVault {
         Stop actions on sensitive screens or if unsure. Only use hangup if explicitly asked to end the session.
         \(background)
         """] }
-        func body(_ background: String) throws -> Data {
-            try JSONSerialization.data(withJSONObject:["session":session(background),
+        func requestBody(_ background: String) throws -> Data {
+            try JSONSerialization.data(withJSONObject:["session":sessionFields(background),
                 "transport":["type":"webrtc","dcid":0,"sdp":sdp]] as [String:Any])
         }
         let background = PersonalContext.instructions(PersonalContext.load())
-        request.httpBody = try body(background)
+        request.httpBody = try requestBody(background)
         var (data,response) = try await http.data(for:request)
         try Task.checkCancellation()
         if (response as? HTTPURLResponse)?.statusCode == 401 {
@@ -284,7 +284,7 @@ struct SessionVault {
         }
         // Start without the notes rather than not at all if they are refused.
         if !background.isEmpty, [400,413,422].contains((response as? HTTPURLResponse)?.statusCode ?? 0) {
-            request.httpBody = try body("")
+            request.httpBody = try requestBody("")
             (data,response) = try await http.data(for:request)
             try Task.checkCancellation()
         }

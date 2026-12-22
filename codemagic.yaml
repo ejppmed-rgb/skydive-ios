@@ -17,6 +17,15 @@ workflows:
       - name: Build and test
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          bash Scripts/build-macos.sh
+          set -o pipefail
+          status=0
+          bash Scripts/build-macos.sh > build.log 2>&1 || status=$?
+          tail -n 25 build.log | cut -c1-300
+          if [ "$status" != 0 ]; then
+            echo "---- errors"
+            grep -E 'error:|failed:|FAILED|Test .* failed|assert' build.log | sort -u | cut -c1-400 | head -n 30
+          fi
+          exit "$status"
     artifacts:
       - .build/cell-use-demo-unsigned.ipa
+      - build.log

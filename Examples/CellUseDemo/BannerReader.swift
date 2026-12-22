@@ -36,9 +36,9 @@ struct BannerReader {
     // Returns speech once per banner, after two matching readings, so a banner
     // that is still sliding in is not read half finished.
     mutating func update(_ lines: [BannerLine], now: Double) -> String? {
-        guard let banner = Self.parse(lines) else { candidate = nil; return nil }
-        defer { candidate = banner }
-        guard let candidate, candidate.title == banner.title, Self.similar(candidate.body,banner.body) else { return nil }
+        guard let banner = Self.parse(lines) else { self.candidate = nil; return nil }
+        defer { self.candidate = banner }
+        guard let last = self.candidate, last.title == banner.title, Self.similar(last.body,banner.body) else { return nil }
         spoken.removeAll { now-$0.time > 20 }
         guard !spoken.contains(where:{ $0.banner.title == banner.title && Self.similar($0.banner.body,banner.body) }) else { return nil }
         let again = spoken.contains { $0.banner.title == banner.title }
@@ -51,7 +51,7 @@ struct BannerReader {
 
     private static func isCode(_ text: String) -> Bool {
         let value = text.lowercased()
-        return ["código","codigo","code","senha","token"].contains(where:value.contains)
+        return ["código","codigo","code","senha","token"].contains(where:{ value.contains($0) })
             && value.range(of:#"\d[\d \-]{2,}\d"#,options:.regularExpression) != nil
     }
 }
