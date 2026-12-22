@@ -86,6 +86,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         note = next
         if let next, next.needsAlert, arrival != nil {
             lastServerReplyAt = start
+            if !UserDefaults.standard.bool(forKey:"replies.private") { speaker.speak(next.text) }
         }
         var islandRequested: Bool?
         if let next {
@@ -153,6 +154,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
     private(set) var inputs = 0
     @ObservationIgnored private let activity = SessionActivity()
+    @ObservationIgnored private let speaker = ReplySpeaker()
     private var run: Task<Void,Never>?
     private var pump: Task<Void,Never>?
     private var feedbackPump: Task<Void,Never>?
@@ -361,6 +363,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         cancelContact()
         armed = false
         paused = true
+        speaker.stop()
         frameGate.signal()
         shareAfter = .distantFuture
         frameTime = .distantPast
@@ -398,6 +401,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         if let audioObserver { NotificationCenter.default.removeObserver(audioObserver) }
         audioObserver = nil
         cancelContact()
+        speaker.stop()
         recordInput()
         capture?.stopCapture()
         clearNotes()
@@ -499,6 +503,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         _ = Self.ssl
         let io = SkydiveAudio()
         capture = io
+        speaker.hold = { [weak io] held in io?.held = held }
         let factory = RTCPeerConnectionFactory(encoderFactory:RTCDefaultVideoEncoderFactory(),
             decoderFactory:RTCDefaultVideoDecoderFactory(),audioDevice:io)
         callFactory = factory

@@ -12,7 +12,7 @@ enum { Rate = 48000, Capacity = 8192 };
     RTCAudioDeviceDeliverRecordedDataBlock _deliver;
     RTCAudioDeviceGetPlayoutDataBlock _play;
     BOOL _inputReady, _outputReady;
-    atomic_bool _recording, _playing, _sharing, _signal;
+    atomic_bool _recording, _playing, _sharing, _signal, _held;
     atomic_ulong _received, _sent;
     atomic_int _status;
     Waveform _wave;
@@ -28,6 +28,7 @@ static OSStatus capture(void *context, AudioUnitRenderActionFlags *flags,
     AudioBufferList input = { .mNumberBuffers = 1, .mBuffers = {{1,count*2,d->_pcm}} };
     OSStatus rc = AudioUnitRender(d->_unit,flags,time,1,count,&input);
     if (rc != noErr) { atomic_store(&d->_status,rc); return noErr; }
+    if (atomic_load(&d->_held)) memset(d->_pcm,0,count*2);
     atomic_fetch_add(&d->_received,count);
     atomic_store_explicit(&d->_snapshot,waveformAppend(&d->_wave,d->_pcm,count),memory_order_relaxed);
     if (!atomic_load(&d->_signal)) {
@@ -121,6 +122,8 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     memset(_pcm,0,sizeof(_pcm));
 }
 - (void)dealloc { [self stopCapture]; }
+- (BOOL)held { return atomic_load(&_held); }
+- (void)setHeld:(BOOL)held { atomic_store(&_held,held); }
 - (uint64_t)waveformSnapshot { return atomic_load_explicit(&_snapshot,memory_order_relaxed); }
 - (NSUInteger)inputFrames { return atomic_load(&_received); }
 - (NSUInteger)deliveredFrames { return atomic_load(&_sent); }
