@@ -1,0 +1,22 @@
+# Unsigned device build on Codemagic, as an alternative to GitHub's Macs.
+workflows:
+  ios-unsigned:
+    name: Unsigned iOS app
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    environment:
+      xcode: 27.0
+    scripts:
+      - name: Prepare build tools
+        script: |
+          for t in xcodegen ripgrep; do brew list "$t" >/dev/null 2>&1 || brew install "$t"; done
+          if [ ! -x "$HOME/.cargo/bin/rustup" ] && ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal --no-modify-path
+          fi
+      - name: Build and test
+        script: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          bash Scripts/build-macos.sh
+    artifacts:
+      - .build/cell-use-demo-unsigned.ipa
