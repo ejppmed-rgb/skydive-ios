@@ -1,5 +1,6 @@
 #import "SkydiveAudio.h"
 #import "Waveform.h"
+#import "SpeechGate.h"
 #import <AVFoundation/AVFoundation.h>
 #import <stdatomic.h>
 
@@ -12,10 +13,13 @@ enum { Rate = 48000, Capacity = 8192 };
     RTCAudioDeviceDeliverRecordedDataBlock _deliver;
     RTCAudioDeviceGetPlayoutDataBlock _play;
     BOOL _inputReady, _outputReady;
-    atomic_bool _recording, _playing, _sharing, _signal, _held;
+    atomic_bool _recording, _playing, _sharing, _signal, _interrupted;
     atomic_ulong _received, _sent;
     atomic_int _status;
     Waveform _wave;
+    SpeechRing _speech;
+    SpeechGate _gate;
+    BOOL _echoCancelled;
     _Atomic(uint64_t) _snapshot;
     int16_t _pcm[Capacity];
 }
@@ -28,13 +32,17 @@ static OSStatus capture(void *context, AudioUnitRenderActionFlags *flags,
     AudioBufferList input = { .mNumberBuffers = 1, .mBuffers = {{1,count*2,d->_pcm}} };
     OSStatus rc = AudioUnitRender(d->_unit,flags,time,1,count,&input);
     if (rc != noErr) { atomic_store(&d->_status,rc); return noErr; }
-    if (atomic_load(&d->_held)) memset(d->_pcm,0,count*2);
+    BOOL speaking = !atomic_load(&d->_interrupted) && speechPending(&d->_speech) > 0;
+    if (gateProcess(&d->_gate,d->_pcm,count,speaking,d->_echoCancelled)) atomic_store(&d->_interrupted,true);
     atomic_fetch_add(&d->_received,count);
     atomic_store_explicit(&d->_snapshot,waveformAppend(&d->_wave,d->_pcm,count),memory_order_relaxed);
     if (!atomic_load(&d->_signal)) {
         for (UInt32 i = 0; i < count; i++) {
             if (d->_pcm[i] > 3 || d->_pcm[i] < -3) { atomic_store(&d->_signal,true); break; }
         }
+        // Noise suppression can turn a quiet room into exact silence, which is
+        // not a dead microphone. Accept one second of steady capture instead.
+        if (d->_echoCancelled && atomic_load(&d->_received) > Rate) atomic_store(&d->_signal,true);
     }
     if (atomic_load(&d->_sharing) && atomic_load(&d->_recording)) {
         rc = d->_deliver(flags,time,1,count,&input,NULL,nil);
@@ -47,14 +55,24 @@ static OSStatus capture(void *context, AudioUnitRenderActionFlags *flags,
 static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
                          const AudioTimeStamp *time, UInt32 bus, UInt32 count, AudioBufferList *output) {
     __unsafe_unretained SkydiveAudio *d = (__bridge SkydiveAudio *)context;
-    if (atomic_load(&d->_sharing) && atomic_load(&d->_playing))
-        return d->_play(flags,time,bus,count,output);
-    for (UInt32 i=0;i<output->mNumberBuffers;i++)
-        memset(output->mBuffers[i].mData,0,output->mBuffers[i].mDataByteSize);
-    *flags |= kAudioUnitRenderAction_OutputIsSilence;
+    OSStatus rc = noErr;
+    BOOL live = atomic_load(&d->_sharing) && atomic_load(&d->_playing);
+    if (live) rc = d->_play(flags,time,bus,count,output);
+    if (!live || rc != noErr) {
+        for (UInt32 i=0;i<output->mNumberBuffers;i++)
+            memset(output->mBuffers[i].mData,0,output->mBuffers[i].mDataByteSize);
+        *flags |= kAudioUnitRenderAction_OutputIsSilence;
+    }
+    if (output->mNumberBuffers == 1 && output->mBuffers[0].mData &&
+        speechMix(&d->_speech,output->mBuffers[0].mData,count,atomic_load(&d->_interrupted)) > 0)
+        *flags &= ~kAudioUnitRenderAction_OutputIsSilence;
     return noErr;
 }
 
+- (instancetype)init {
+    if ((self = [super init])) _speech.samples = calloc(SpeechCapacity,sizeof(int16_t));
+    return _speech.samples ? self : nil;
+}
 - (BOOL)startCapture {
     [self stopCapture];
     // Frame counts span every resume and retry in this one call.
@@ -72,14 +90,20 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     }];
     @synchronized (self) {
         if (_delegate != delegate) { atomic_store(&_status,kAudioUnitErr_Uninitialized); return NO; }
-        return [self openUnit:delegate];
+        // Voice processing removes the reply's own echo, so the user can talk
+        // over it. Without it, replies still play but can't be interrupted.
+        BOOL inputOnly = [AVAudioSession.sharedInstance.category isEqualToString:AVAudioSessionCategoryRecord];
+        if (!inputOnly && [self openUnit:delegate voice:YES]) return YES;
+        atomic_store(&_status,0);
+        return [self openUnit:delegate voice:NO];
     }
 }
-- (BOOL)openUnit:(id<RTCAudioDeviceDelegate>)delegate {
+- (BOOL)openUnit:(id<RTCAudioDeviceDelegate>)delegate voice:(BOOL)voice {
+    _echoCancelled = voice;
     _deliver = delegate.deliverRecordedData;
     _play = delegate.getPlayoutData;
     if (!_deliver || !_play) return NO;
-    AudioComponentDescription desc = {kAudioUnitType_Output,kAudioUnitSubType_RemoteIO,kAudioUnitManufacturer_Apple,0,0};
+    AudioComponentDescription desc = {kAudioUnitType_Output,voice ? kAudioUnitSubType_VoiceProcessingIO : kAudioUnitSubType_RemoteIO,kAudioUnitManufacturer_Apple,0,0};
     AudioComponent component = AudioComponentFindNext(NULL,&desc);
     if (!component) return NO;
     AudioStreamBasicDescription format = { Rate,kAudioFormatLinearPCM,
@@ -96,6 +120,11 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     if (!result) result = AudioUnitSetProperty(_unit,kAudioOutputUnitProperty_SetInputCallback,kAudioUnitScope_Global,1,&in,sizeof(in));
     if (!result && !inputOnly) result = AudioUnitSetProperty(_unit,kAudioUnitProperty_SetRenderCallback,kAudioUnitScope_Input,0,&out,sizeof(out));
     if (!result) result = AudioUnitSetProperty(_unit,kAudioUnitProperty_MaximumFramesPerSlice,kAudioUnitScope_Global,0,&maximum,sizeof(maximum));
+    if (!result && voice) {
+        // Keep music and other apps audible. Failure here is harmless.
+        AUVoiceIOOtherAudioDuckingConfiguration ducking = {false,kAUVoiceIOOtherAudioDuckingLevelMin};
+        AudioUnitSetProperty(_unit,kAUVoiceIOProperty_OtherAudioDuckingConfiguration,kAudioUnitScope_Global,0,&ducking,sizeof(ducking));
+    }
     if (!result) result = AudioUnitInitialize(_unit);
     if (!result) {
         atomic_store(&_sharing,true);
@@ -120,10 +149,16 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     _wave = (Waveform){0};
     atomic_store(&_snapshot,0);
     memset(_pcm,0,sizeof(_pcm));
+    memset(&_gate,0,sizeof(_gate));
+    [self clearSpeech];
 }
-- (void)dealloc { [self stopCapture]; }
-- (BOOL)held { return atomic_load(&_held); }
-- (void)setHeld:(BOOL)held { atomic_store(&_held,held); }
+- (void)dealloc { [self stopCapture]; free(_speech.samples); }
+- (NSUInteger)writeSpeech:(const int16_t *)samples count:(NSUInteger)count {
+    if (!atomic_load(&_sharing)) return count;
+    return speechWrite(&_speech,samples,count);
+}
+- (void)clearSpeech { speechFlush(&_speech); atomic_store(&_interrupted,false); }
+- (BOOL)interrupted { return atomic_load(&_interrupted); }
 - (uint64_t)waveformSnapshot { return atomic_load_explicit(&_snapshot,memory_order_relaxed); }
 - (NSUInteger)inputFrames { return atomic_load(&_received); }
 - (NSUInteger)deliveredFrames { return atomic_load(&_sent); }

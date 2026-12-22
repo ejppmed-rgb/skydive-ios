@@ -5,8 +5,12 @@
 @interface SkydiveAudio : NSObject <RTCAudioDevice>
 - (BOOL)startCapture;
 - (void)stopCapture;
-// Replaces captured samples with silence while a reply is read aloud.
-@property(nonatomic) BOOL held;
+// Mixes 48 kHz mono reply audio into the call output. The microphone feed is
+// silent while it plays, until the user talks over it. Returns samples taken.
+- (NSUInteger)writeSpeech:(const int16_t *)samples count:(NSUInteger)count;
+- (void)clearSpeech;
+// The user talked over the reply. Playback stays cut until clearSpeech.
+@property(nonatomic,readonly) BOOL interrupted;
 @property(nonatomic,readonly) uint64_t waveformSnapshot;
 @property(nonatomic,readonly) NSUInteger inputFrames;
 @property(nonatomic,readonly) NSUInteger deliveredFrames;

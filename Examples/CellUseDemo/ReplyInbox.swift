@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -139,9 +140,23 @@ struct ReplyHistory: View {
 struct ReplyPreferences: View {
     @AppStorage("replies.private") private var hide = false
     @AppStorage(ReplySpeaker.preference) private var speak = true
+    @AppStorage(ReplySpeaker.voicePreference) private var voice = ""
+    @AppStorage(ReplySpeaker.serverPreference) private var server = ""
+    @AppStorage(ReplySpeaker.serverKeyPreference) private var serverKey = ""
+    @State private var voices: [AVSpeechSynthesisVoice] = []
+    private func label(_ voice: AVSpeechSynthesisVoice) -> String {
+        voice.name + (voice.quality == .default ? " (básica)" : "")
+    }
     var body: some View {
         Section {
             Toggle("Ler respostas em voz alta",isOn:$speak).disabled(hide)
+            Picker("Voz",selection:$voice) {
+                Text("Automática").tag("")
+                ForEach(voices,id:\.identifier) { Text(label($0)).tag($0.identifier) }
+            }.onAppear { voices = ReplySpeaker.voices() }
+            TextField("Servidor de voz (opcional)",text:$server)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            if !server.isEmpty { SecureField("Chave do servidor de voz",text:$serverKey) }
             Toggle("Hide reply previews",isOn:$hide)
         } footer: {
             Text("Skydive requests an expanded Dynamic Island for replies. Hide previews to keep the text in Skydive. You can always read answers in your inbox.")

@@ -503,7 +503,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         _ = Self.ssl
         let io = SkydiveAudio()
         capture = io
-        speaker.hold = { [weak io] held in io?.held = held }
+        speaker.output = io
         let factory = RTCPeerConnectionFactory(encoderFactory:RTCDefaultVideoEncoderFactory(),
             decoderFactory:RTCDefaultVideoDecoderFactory(),audioDevice:io)
         callFactory = factory

@@ -123,3 +123,5 @@ int main(void) {
 C
 cc -std=c11 -IExamples/CellUseDemo "$tmp/wave.c" -o "$tmp/wave"
 "$tmp/wave"
+cc -std=c11 -IExamples/CellUseDemo Scripts/test-speech-gate.c -lm -o "$tmp/gate"
+"$tmp/gate"
