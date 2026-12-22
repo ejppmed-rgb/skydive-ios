@@ -213,6 +213,12 @@ struct GlideHome: View {
                             .font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(minHeight:46)
                             .background(live.watching ? Color.green.opacity(0.35) : .white.opacity(0.85),in:Capsule())
                     }.buttonStyle(.plain).padding(.top,10)
+                    if let card = live.noticeCard {
+                        Text(verbatim:card).font(.footnote).lineLimit(9).foregroundStyle(ink)
+                            .padding(12).frame(maxWidth:340,alignment:.leading)
+                            .background(.white.opacity(0.85),in:RoundedRectangle(cornerRadius:16))
+                            .privacySensitive().padding(.top,10)
+                    }
                 }
                 if !live.active && !account.busy && reconnect == nil {
                     if !problem.isEmpty { Text(problem).foregroundStyle(.red).padding(.top,16) }

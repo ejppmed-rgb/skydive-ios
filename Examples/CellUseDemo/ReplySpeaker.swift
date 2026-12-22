@@ -66,6 +66,9 @@ import AVFoundation
         }
     }
 
+    // True until the last sample has left the speaker.
+    var busy: Bool { worker != nil || !queue.isEmpty || (output?.speaking ?? false) }
+
     func stop() {
         worker?.cancel()
         worker = nil

@@ -11,6 +11,10 @@
 - (void)clearSpeech;
 // The user talked over the reply. Playback stays cut until clearSpeech.
 @property(nonatomic,readonly) BOOL interrupted;
+// A reply is still playing.
+@property(nonatomic,readonly) BOOL speaking;
+// Seconds since the microphone last heard someone talk.
+@property(nonatomic,readonly) double quietSeconds;
 @property(nonatomic,readonly) uint64_t waveformSnapshot;
 @property(nonatomic,readonly) NSUInteger inputFrames;
 @property(nonatomic,readonly) NSUInteger deliveredFrames;

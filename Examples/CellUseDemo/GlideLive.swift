@@ -224,6 +224,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     // Off for every new session. Reads notification banners aloud while
     // Skydive stays open, and keeps the screen on.
     private(set) var watching = false
+    // The announced notification, while its question is open.
+    private(set) var noticeCard: String?
     // Set by the shortcut; used once when the microphone is ready.
     @ObservationIgnored var watchWhenReady = false
     @ObservationIgnored private var watch: Task<Void,Never>?
@@ -234,20 +236,28 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         UIApplication.shared.isIdleTimerDisabled = value
         watch?.cancel()
         watch = nil
+        noticeCard = nil
         guard value else { return }
         speaker.speak("Vigia ligado, senhor.")
         watch = Task { [weak self, weak model] in
             var reader = BannerReader()
+            var notices = NoticeQueue()
             var seen = Date.distantPast
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.milliseconds(700)) } catch { return }
                 guard let self, let model else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                if let text = notices.next(busy:!self.streaming || self.leftApp || self.speaker.busy,
+                                           talking:(self.capture?.quietSeconds ?? 9) < 0.8,now:now) { self.speaker.speak(text) }
+                if self.noticeCard != notices.card { self.noticeCard = notices.card }
                 guard self.streaming, !self.leftApp, let frame = model.latestFrame,
                       frame.metadata.receivedAt > seen, self.valid(frame) else { continue }
                 seen = frame.metadata.receivedAt
                 let lines = await NotificationWatch.read(frame.image)
                 guard !Task.isCancelled, self.streaming, !self.leftApp else { continue }
-                if let text = reader.update(lines,now:ProcessInfo.processInfo.systemUptime) { self.speaker.speak(text) }
+                if let banner = reader.update(lines,now:ProcessInfo.processInfo.systemUptime) {
+                    notices.add(banner,secret:BannerReader.isCode(banner.title + " " + banner.body))
+                }
             }
         }
     }
@@ -435,6 +445,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         watchWhenReady = false
         if watching {
             watching = false
+            noticeCard = nil
             watch?.cancel()
             watch = nil
             UIApplication.shared.isIdleTimerDisabled = false

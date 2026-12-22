@@ -21,6 +21,7 @@ enum { Rate = 48000, Capacity = 8192 };
     SpeechGate _gate;
     BOOL _echoCancelled;
     _Atomic(uint64_t) _snapshot;
+    _Atomic(uint64_t) _heardAt;
     int16_t _pcm[Capacity];
 }
 
@@ -34,7 +35,11 @@ static OSStatus capture(void *context, AudioUnitRenderActionFlags *flags,
     if (rc != noErr) { atomic_store(&d->_status,rc); return noErr; }
     BOOL speaking = !atomic_load(&d->_interrupted) && speechPending(&d->_speech) > 0;
     if (gateProcess(&d->_gate,d->_pcm,count,speaking,d->_echoCancelled)) atomic_store(&d->_interrupted,true);
-    atomic_fetch_add(&d->_received,count);
+    uint64_t total = atomic_fetch_add(&d->_received,count)+count;
+    // The gate has already silenced our own reply here.
+    int64_t energy = 0;
+    for (UInt32 i = 0; i < count; i++) energy += (int64_t)d->_pcm[i]*d->_pcm[i];
+    if (energy > (int64_t)count*500*500) atomic_store(&d->_heardAt,total);
     atomic_store_explicit(&d->_snapshot,waveformAppend(&d->_wave,d->_pcm,count),memory_order_relaxed);
     if (!atomic_load(&d->_signal)) {
         for (UInt32 i = 0; i < count; i++) {
@@ -158,6 +163,11 @@ static OSStatus playback(void *context, AudioUnitRenderActionFlags *flags,
     return speechWrite(&_speech,samples,count);
 }
 - (void)clearSpeech { speechFlush(&_speech); atomic_store(&_interrupted,false); }
+- (BOOL)speaking { return !atomic_load(&_interrupted) && speechPending(&_speech) > 0; }
+- (double)quietSeconds {
+    uint64_t total = atomic_load(&_received), heard = atomic_load(&_heardAt);
+    return total > heard ? (double)(total-heard)/Rate : 0;
+}
 - (BOOL)interrupted { return atomic_load(&_interrupted); }
 - (uint64_t)waveformSnapshot { return atomic_load_explicit(&_snapshot,memory_order_relaxed); }
 - (NSUInteger)inputFrames { return atomic_load(&_received); }

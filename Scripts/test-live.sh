@@ -322,15 +322,34 @@ let arrived = [BannerLine(text:"14:20",x:0.12,y:0.02),BannerLine(text:"agora",x:
     BannerLine(text:"Maria",x:0.18,y:0.07),BannerLine(text:"Consegue me ligar hoje?",x:0.181,y:0.095)]
 precondition(banner.update(header,now:0) == nil && banner.update(header,now:1) == nil)
 precondition(banner.update(arrived,now:2) == nil)
-precondition(banner.update(arrived,now:3) == "Senhor, chegou de Maria: Consegue me ligar hoje? Quer responder?")
+precondition(banner.update(arrived,now:3) == BannerReader.Banner(title:"Maria",body:"Consegue me ligar hoje?"))
 precondition(banner.update(arrived,now:4) == nil)
 let second = [BannerLine(text:"Maria",x:0.18,y:0.07),BannerLine(text:"Pode ser depois das seis",x:0.18,y:0.095)]
 _ = banner.update(second,now:5)
-precondition(banner.update(second,now:6) == "Mais uma de Maria: Pode ser depois das seis.")
+precondition(banner.update(second,now:6) ?.body == "Pode ser depois das seis")
 let secret = [BannerLine(text:"Banco",x:0.18,y:0.07),BannerLine(text:"Seu código é 482 913",x:0.18,y:0.095)]
 _ = banner.update(secret,now:7)
-precondition(banner.update(secret,now:8)?.contains("482") == false)
+let hidden = banner.update(secret,now:8)!
+precondition(BannerReader.isCode(hidden.title + " " + hidden.body))
+var notices = NoticeQueue()
+notices.add(.init(title:"Marketing",body:"~ Emerson: Oi, pessoal"),secret:false)
+notices.add(.init(title:"Marketing",body:"Emerson: Vou me atrasar"),secret:false)
+notices.add(.init(title:"Maria",body:"Consegue me ligar às 10:30?"),secret:false)
+notices.add(hidden,secret:true)
+precondition(notices.next(busy:true,talking:false,now:10) == nil)
+precondition(notices.next(busy:false,talking:false,now:11) == nil)
+precondition(notices.next(busy:false,talking:false,now:13) == "Senhor, chegaram 2 mensagens de Emerson, no grupo Marketing. Quer saber?")
+precondition(notices.card?.contains("Vou me atrasar") == true)
+precondition(notices.next(busy:true,talking:false,now:16) == nil)
+precondition(notices.next(busy:false,talking:true,now:20) == nil)
+precondition(notices.next(busy:false,talking:false,now:31) == nil)
+precondition(notices.next(busy:false,talking:false,now:33) == "Senhor, chegou mensagem de Maria. Quer saber?")
+precondition(notices.next(busy:false,talking:false,now:46)?.contains("482") == false && notices.card == nil)
+precondition(notices.next(busy:false,talking:false,now:49) == nil && notices.offered == nil)
+notices.add(.init(title:"Ana",body:"Oi"),secret:false)
+for t in 50...64 { precondition(notices.next(busy:false,talking:true,now:Double(t)) == nil) }
+precondition(notices.next(busy:false,talking:true,now:68) == "Senhor, chegou mensagem de Ana. Quer saber?")
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{BannerReader,GlideAccount,PersonalContext,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{BannerReader,NoticeQueue,GlideAccount,PersonalContext,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"

@@ -7,7 +7,7 @@ struct BannerLine: Sendable, Equatable {
 }
 
 // Finds a notification banner in text recognized at the top of Skydive's own
-// screen, and decides what to say. Nothing here touches the network.
+// screen. Nothing here touches the network.
 struct BannerReader {
     struct Banner: Equatable { let title: String; let body: String }
     private var candidate: Banner?
@@ -33,23 +33,19 @@ struct BannerReader {
         return a == b || (min(a.count,b.count) >= 8 && (a.hasPrefix(b.prefix(8)) && b.hasPrefix(a.prefix(8))))
     }
 
-    // Returns speech once per banner, after two matching readings, so a banner
+    // Returns each banner once, after two matching readings, so a banner
     // that is still sliding in is not read half finished.
-    mutating func update(_ lines: [BannerLine], now: Double) -> String? {
+    mutating func update(_ lines: [BannerLine], now: Double) -> Banner? {
         guard let banner = Self.parse(lines) else { self.candidate = nil; return nil }
         defer { self.candidate = banner }
         guard let last = self.candidate, last.title == banner.title, Self.similar(last.body,banner.body) else { return nil }
         spoken.removeAll { now-$0.time > 20 }
         guard !spoken.contains(where:{ $0.banner.title == banner.title && Self.similar($0.banner.body,banner.body) }) else { return nil }
-        let again = spoken.contains { $0.banner.title == banner.title }
         spoken.append((banner,now))
-        if Self.isCode(banner.title + " " + banner.body) { return "Senhor, chegou um código de \(banner.title). Não vou ler em voz alta." }
-        return again ? "Mais uma de \(banner.title): \(banner.body)\(Self.stop(banner.body))" : "Senhor, chegou de \(banner.title): \(banner.body)\(Self.stop(banner.body)) Quer responder?"
+        return banner
     }
 
-    private static func stop(_ text: String) -> String { ".!?…".contains(text.last ?? " ") ? "" : "." }
-
-    private static func isCode(_ text: String) -> Bool {
+    static func isCode(_ text: String) -> Bool {
         let value = text.lowercased()
         return ["código","codigo","code","senha","token"].contains(where:{ value.contains($0) })
             && value.range(of:#"\d[\d \-]{2,}\d"#,options:.regularExpression) != nil
