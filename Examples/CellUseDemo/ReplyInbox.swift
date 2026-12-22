@@ -157,9 +157,29 @@ struct ReplyPreferences: View {
             TextField("Servidor de voz (opcional)",text:$server)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
             if !server.isEmpty { SecureField("Chave do servidor de voz",text:$serverKey) }
+            NavigationLink("Contexto pessoal") { ContextEditor() }
             Toggle("Hide reply previews",isOn:$hide)
         } footer: {
             Text("Skydive requests an expanded Dynamic Island for replies. Hide previews to keep the text in Skydive. You can always read answers in your inbox.")
         }
+    }
+}
+
+private struct ContextEditor: View {
+    @State private var text = ""
+    @State private var problem = ""
+    var body: some View {
+        VStack(alignment:.leading) {
+            Text("Quem são as pessoas, como você as chama e como você escreve. É enviado à OpenAI em cada sessão. Não inclua pacientes nem senhas.")
+                .font(.footnote).foregroundStyle(.secondary)
+            TextEditor(text:$text).autocorrectionDisabled()
+            Text(problem.isEmpty ? "\(text.count) de \(PersonalContext.limit)" : problem).font(.footnote).foregroundStyle(.secondary)
+        }
+        .padding().navigationTitle("Contexto pessoal").navigationBarTitleDisplayMode(.inline)
+        .onAppear { text = PersonalContext.load() }
+        .toolbar { Button("Salvar") {
+            do { try PersonalContext.save(text); problem = "Salvo. Vale na próxima sessão." }
+            catch { problem = "Não foi possível salvar." }
+        } }
     }
 }

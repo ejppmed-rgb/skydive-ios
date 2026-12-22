@@ -951,6 +951,30 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     shareAfter = lastAction.addingTimeInterval(0.35)
                     frameTime = .distantPast
                     cursor = GlideCursor(width:cursor.width,height:cursor.height)
+                } else if let draft = DraftText.parse(body) {
+                    issue = checking ? .safetyCheck : .inputUnavailable
+                    guard !checking, !touching, leftApp, model.backgrounded, let device, model.inputReady,
+                          model.session?.id == device.id, frameTime > lastAction else { throw GlideError("Input unavailable.") }
+                    issue = .deliveryFailed
+                    // Paste keeps accents. If iOS refuses the clipboard in the
+                    // background, type the same text without them.
+                    let board = UIPasteboard.general
+                    let count = board.changeCount
+                    board.setItems([["public.utf8-plain-text":draft]],
+                        options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(120)])
+                    if board.changeCount != count {
+                        try await device.command(.keyTap(.character("v"),modifiers:.command))
+                    } else {
+                        for character in DraftText.plain(draft) {
+                            try Task.checkCancellation()
+                            guard transition == current, streaming, leftApp, model.inputReady,
+                                  model.session?.id == device.id else { throw GlideError("Typing interrupted.") }
+                            try await device.command(.keyTap(.character(character),modifiers:[]))
+                            try await Task.sleep(for:.milliseconds(35))
+                        }
+                    }
+                    try Task.checkCancellation()
+                    inputs += 1; lastAction = Date()
                 } else if let action = try cursor.decode(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, let device, frameTime > lastAction else { throw GlideError("Input unavailable.") }

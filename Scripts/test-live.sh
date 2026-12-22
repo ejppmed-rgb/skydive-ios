@@ -310,7 +310,13 @@ dispatch.finishLoop(generation:replyPlan.generation)
 precondition(!dispatch.canPublishWaveform(now:12.0,feedback:nil,sharingActive:true))
 precondition(dispatch.canPublishWaveform(now:15.0,feedback:nil,sharingActive:true))
 dispatch.finishLoop(generation:wavePlan.generation) // Stale generation is ignored.
+precondition(DraftText.parse(["type":"computer.text","text":"oi"]) == nil)
+precondition(DraftText.parse(["type":"computer.text","text":"Olá"]) == "Olá")
+precondition(DraftText.parse(["type":"computer.text","text":"[[skydive:maps]]"]) == nil)
+precondition(DraftText.parse(["type":"computer.text","text":String(repeating:"a",count:33)])?.count == 33)
+precondition(DraftText.parse(["type":"computer.press","text":"Olá"]) == nil)
+precondition(DraftText.plain("Olá, você\namanhã 😀 às 10h") == "Ola, voce amanha  as 10h")
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,PersonalContext,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"
