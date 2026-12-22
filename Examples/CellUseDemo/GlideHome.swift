@@ -38,6 +38,7 @@ struct GlideHome: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric private var orbSize = 164.0
+    @State private var voiceNotes = false
     private let ink = Color(red:0.09,green:0.16,blue:0.26)
     private let blue = Color(red:0.14,green:0.35,blue:0.88)
     private var title: String {
@@ -213,8 +214,16 @@ struct GlideHome: View {
                             .font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(minHeight:46)
                             .background(live.watching ? Color.green.opacity(0.35) : .white.opacity(0.85),in:Capsule())
                     }.buttonStyle(.plain).padding(.top,10)
+                    if VoiceNote.available {
+                        Button { voiceNotes = true } label: {
+                            Label("Áudios",systemImage:"waveform").font(.subheadline.weight(.semibold))
+                                .padding(.horizontal,20).frame(minHeight:46)
+                                .background(.white.opacity(0.85),in:Capsule())
+                        }.buttonStyle(.plain).padding(.top,10)
+                            .sheet(isPresented:$voiceNotes) { VoiceNotesView() }
+                    }
                     if let card = live.noticeCard {
-                        Text(verbatim:card).font(.footnote).lineLimit(9).foregroundStyle(ink)
+                        Text(verbatim:card).font(.footnote).lineLimit(16).foregroundStyle(ink)
                             .padding(12).frame(maxWidth:340,alignment:.leading)
                             .background(.white.opacity(0.85),in:RoundedRectangle(cornerRadius:16))
                             .privacySensitive().padding(.top,10)

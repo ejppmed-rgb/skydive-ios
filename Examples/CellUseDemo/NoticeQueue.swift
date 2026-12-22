@@ -3,7 +3,11 @@ import Foundation
 // Keeps notifications in order. It says who wrote and asks before anything is
 // read, one conversation at a time, and only once nobody is talking.
 struct NoticeQueue {
-    struct Notice: Equatable { let title: String; var bodies: [String]; var secret = false }
+    struct Notice: Equatable { let title: String; var bodies: [String]; var secret = false
+        var hasVoice: Bool {
+            bodies.contains { body in ["mensagem de voz","áudio","audio","voice message"].contains { body.lowercased().contains($0) } }
+        }
+    }
     private(set) var waiting: [Notice] = []
     private(set) var offered: Notice?
     private var quietSince = 0.0

@@ -243,13 +243,23 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             var reader = BannerReader()
             var notices = NoticeQueue()
             var seen = Date.distantPast
+            var transcript = ""
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.milliseconds(700)) } catch { return }
                 guard let self, let model else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 if let text = notices.next(busy:!self.streaming || self.leftApp || self.speaker.busy,
-                                           talking:(self.capture?.quietSeconds ?? 9) < 0.8,now:now) { self.speaker.speak(text) }
-                if self.noticeCard != notices.card { self.noticeCard = notices.card }
+                                           talking:(self.capture?.quietSeconds ?? 9) < 0.8,now:now) {
+                    self.speaker.speak(text)
+                    transcript = ""
+                    if let offered = notices.offered, offered.hasVoice {
+                        self.noticeCard = notices.card
+                        transcript = await VoiceNote.matching(offered.title) ?? ""
+                        guard !Task.isCancelled else { return }
+                    }
+                }
+                let card = notices.card.map { transcript.isEmpty ? $0 : $0 + "\n" + transcript }
+                if self.noticeCard != card { self.noticeCard = card }
                 guard self.streaming, !self.leftApp, let frame = model.latestFrame,
                       frame.metadata.receivedAt > seen, self.valid(frame) else { continue }
                 seen = frame.metadata.receivedAt
