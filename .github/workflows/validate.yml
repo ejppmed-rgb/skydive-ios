@@ -33,7 +33,7 @@ jobs:
     # Compile on GitHub's documented Xcode 27 preview image; no signing secrets.
     # Deliberately opt-in because macOS minutes may count against the account.
     if: github.event_name == 'workflow_dispatch'
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Prepare build tools
