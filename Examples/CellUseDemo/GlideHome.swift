@@ -202,6 +202,11 @@ struct GlideHome: View {
                             .font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(minHeight:46)
                             .background(.white.opacity(0.85),in:Capsule())
                     }.buttonStyle(.plain).padding(.top,22)
+                    Button { live.setWatching(!live.watching,model) } label: {
+                        Label(live.watching ? "Vigia ligado" : "Ligar vigia",systemImage:live.watching ? "bell.badge.fill" : "bell")
+                            .font(.subheadline.weight(.semibold)).padding(.horizontal,20).frame(minHeight:46)
+                            .background(live.watching ? Color.green.opacity(0.35) : .white.opacity(0.85),in:Capsule())
+                    }.buttonStyle(.plain).padding(.top,10)
                 }
                 if !live.active && !account.busy && reconnect == nil {
                     if !problem.isEmpty { Text(problem).foregroundStyle(.red).padding(.top,16) }

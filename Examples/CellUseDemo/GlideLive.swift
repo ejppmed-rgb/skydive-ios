@@ -221,6 +221,35 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     private(set) var needsUnmute = false
 
+    // Off for every new session. Reads notification banners aloud while
+    // Skydive stays open, and keeps the screen on.
+    private(set) var watching = false
+    @ObservationIgnored private var watch: Task<Void,Never>?
+
+    func setWatching(_ value: Bool, _ model: ProbeModel) {
+        guard watching != value, !value || connected else { return }
+        watching = value
+        UIApplication.shared.isIdleTimerDisabled = value
+        watch?.cancel()
+        watch = nil
+        guard value else { return }
+        speaker.speak("Vigia ligado, senhor.")
+        watch = Task { [weak self, weak model] in
+            var reader = BannerReader()
+            var seen = Date.distantPast
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.milliseconds(700)) } catch { return }
+                guard let self, let model else { return }
+                guard self.streaming, !self.leftApp, let frame = model.latestFrame,
+                      frame.metadata.receivedAt > seen, self.valid(frame) else { continue }
+                seen = frame.metadata.receivedAt
+                let lines = await NotificationWatch.read(frame.image)
+                guard !Task.isCancelled, self.streaming, !self.leftApp else { continue }
+                if let text = reader.update(lines,now:ProcessInfo.processInfo.systemUptime) { self.speaker.speak(text) }
+            }
+        }
+    }
+
     func resumeFromButton(_ model: ProbeModel) {
         guard paused else { return }
         if needsUnmute {
@@ -397,6 +426,12 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     func stop(_ reason: String = "Session ended.", _ end: GlideReport.End = .stopped) {
         guard active else { return }
+        if watching {
+            watching = false
+            watch?.cancel()
+            watch = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         launcher.cancelLaunch()
         if let audioObserver { NotificationCenter.default.removeObserver(audioObserver) }
         audioObserver = nil

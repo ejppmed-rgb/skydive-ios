@@ -316,7 +316,21 @@ precondition(DraftText.parse(["type":"computer.text","text":"[[skydive:maps]]"])
 precondition(DraftText.parse(["type":"computer.text","text":String(repeating:"a",count:33)])?.count == 33)
 precondition(DraftText.parse(["type":"computer.press","text":"Olá"]) == nil)
 precondition(DraftText.plain("Olá, você\namanhã 😀 às 10h") == "Ola, voce amanha  as 10h")
+var banner = BannerReader()
+let header = [BannerLine(text:"14:20",x:0.12,y:0.02),BannerLine(text:"Skydive",x:0.41,y:0.1)]
+let arrived = [BannerLine(text:"14:20",x:0.12,y:0.02),BannerLine(text:"agora",x:0.86,y:0.07),
+    BannerLine(text:"Maria",x:0.18,y:0.07),BannerLine(text:"Consegue me ligar hoje?",x:0.181,y:0.095)]
+precondition(banner.update(header,now:0) == nil && banner.update(header,now:1) == nil)
+precondition(banner.update(arrived,now:2) == nil)
+precondition(banner.update(arrived,now:3) == "Senhor, chegou de Maria: Consegue me ligar hoje? Quer responder?")
+precondition(banner.update(arrived,now:4) == nil)
+let second = [BannerLine(text:"Maria",x:0.18,y:0.07),BannerLine(text:"Pode ser depois das seis",x:0.18,y:0.095)]
+_ = banner.update(second,now:5)
+precondition(banner.update(second,now:6) == "Mais uma de Maria: Pode ser depois das seis.")
+let secret = [BannerLine(text:"Banco",x:0.18,y:0.07),BannerLine(text:"Seu código é 482 913",x:0.18,y:0.095)]
+_ = banner.update(secret,now:7)
+precondition(banner.update(secret,now:8)?.contains("482") == false)
 print("Island routing, privacy, repeated answers, async storage, fast-path dispatch and priority scheduling passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{GlideAccount,PersonalContext,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/SharedBrand/SessionNote.swift Examples/CellUseDemo/{BannerReader,GlideAccount,PersonalContext,AccountUsage,GlideCommands,BrowserLogin,ReplyPipeline}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check" "$tmp/reply-store"
