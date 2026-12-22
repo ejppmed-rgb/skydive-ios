@@ -82,6 +82,11 @@ struct GlideHome: View {
 
     private func handleShortcut() {
         guard phase == .active, SkydiveLaunch.shared.consume() else { return }
+        let watch = SkydiveLaunch.shared.watch
+        if watch && live.active {
+            if live.streaming { live.setWatching(true,model) } else { live.watchWhenReady = true }
+            return
+        }
         guard !live.active, reconnect == nil, !account.busy, !setup, !authorize,
               !share, !inbox.presented, page == nil else { return }
         if settings {
@@ -90,6 +95,7 @@ struct GlideHome: View {
             return
         }
         account.restoreIfNeeded()
+        live.watchWhenReady = watch
         beginSharing()
     }
 

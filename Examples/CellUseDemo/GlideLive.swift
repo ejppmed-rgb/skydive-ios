@@ -224,6 +224,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     // Off for every new session. Reads notification banners aloud while
     // Skydive stays open, and keeps the screen on.
     private(set) var watching = false
+    // Set by the shortcut; used once when the microphone is ready.
+    @ObservationIgnored var watchWhenReady = false
     @ObservationIgnored private var watch: Task<Void,Never>?
 
     func setWatching(_ value: Bool, _ model: ProbeModel) {
@@ -340,6 +342,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         if note == nil { activity.update(.sharing) }
                         quietInput = false
                         message = "What would you like to do?"
+                        if watchWhenReady, let frameModel {
+                            watchWhenReady = false
+                            setWatching(true,frameModel)
+                        }
                     }
                 case .quiet:
                     if !quietInput {
@@ -426,6 +432,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
 
     func stop(_ reason: String = "Session ended.", _ end: GlideReport.End = .stopped) {
         guard active else { return }
+        watchWhenReady = false
         if watching {
             watching = false
             watch?.cancel()

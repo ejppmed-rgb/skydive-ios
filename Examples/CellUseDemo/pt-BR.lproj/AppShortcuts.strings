@@ -1,2 +1,3 @@
 "Start ${applicationName}" = "Iniciar ${applicationName}";
 "Start a session in ${applicationName}" = "Iniciar uma sessão no ${applicationName}";
+"Start watch in ${applicationName}" = "Ligar vigia no ${applicationName}";
