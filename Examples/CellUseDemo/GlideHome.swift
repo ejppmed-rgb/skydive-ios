@@ -1,4 +1,5 @@
 import SwiftUI
+import class Network.NWPathMonitor
 import SafariServices
 import UniformTypeIdentifiers
 
@@ -107,6 +108,26 @@ struct GlideHome: View {
         else { share = true }
     }
 
+    private var routeDetail: String {
+        let route = model.routeSnapshot
+        let failure = route.events.last { $0.outcome == "failed" }
+        return "\(route.path.rawValue), \(route.verificationSuccesses)/\(route.verificationAttempts), "
+            + "\(failure?.code ?? "no reply") \(failure?.stage ?? "")"
+    }
+
+    /// Up to 20 seconds. The session reports its own error after that.
+    private func waitForInternet() async {
+        let monitor = NWPathMonitor()
+        monitor.start(queue:.global(qos:.userInitiated))
+        defer { monitor.cancel() }
+        for _ in 0..<80 {
+            guard !Task.isCancelled else { return }
+            try? await Task.sleep(for:.milliseconds(100))
+            if monitor.currentPath.status == .satisfied { return }
+            try? await Task.sleep(for:.milliseconds(150))
+        }
+    }
+
     private func startSession() {
         guard reconnect == nil, !live.active, account.signedIn else { return }
         problem = ""
@@ -118,6 +139,8 @@ struct GlideHome: View {
                 let meter = Task { await account.usage() }
                 do { try await model.restorePhone() }
                 catch { meter.cancel(); throw error }
+                // A shortcut may pause mobile data while the phone link opens.
+                await waitForInternet()
                 guard !Task.isCancelled, phase == .active, !model.backgrounded, account.signedIn else {
                     meter.cancel()
                     if !model.closing { await model.stop() }
@@ -126,6 +149,7 @@ struct GlideHome: View {
                 live.start(model,account,meter:meter,tappedAt:tap)
             } catch {
                 guard !Task.isCancelled else { return }
+                await model.refreshRouteDiagnostics()
                 switch error as? GlideReconnectError {
                 case .pairing, .choose: setup = true
                 case .tunnel: problem = "Enable SkyDive in WireGuard and close other local relays using port 51820."
@@ -138,7 +162,7 @@ struct GlideHome: View {
                         problem = "Skydive couldn’t verify your pairing. Open Settings, then Phone control to pair again."
                     case .developerModeDisabled: problem = "Turn on Developer Mode in Settings under Privacy & Security."
                     case .deviceLocked: problem = "Unlock this iPhone and try again."
-                    default: problem = "Skydive couldn’t reach this iPhone. Check Wi-Fi and tap Start to retry."
+                    default: problem = "Skydive couldn’t reach this iPhone. Tap Start to retry. (\(routeDetail))"
                     }
                 }
             }

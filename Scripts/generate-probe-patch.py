@@ -357,6 +357,16 @@ for path in (context, live + 'DeviceHubNativeSessionExecutor.swift'):
     assert 'avConference' not in source
     changes[path] = (original, source)
 
+# iOS stops advertising _remotepairing on the phone itself without Wi-Fi. When
+# Bonjour stays silent, try the loopback peer directly with the saved pairing.
+# Pair Verify still authenticates it before the device counts as reachable.
+transport = prefix + 'DeviceHubTransport/RemotePairingBonjourTransport.swift'
+change(transport, [(
+    "        for event in pendingEvents {\n            await receiveBrowserEvent(event, token: token)\n        }\n    }\n",
+    "        for event in pendingEvents {\n            await receiveBrowserEvent(event, token: token)\n        }\n"
+    "        Task { [weak self] in\n            await self?.offerLoopbackCandidates(token: token)\n        }\n    }\n\n"
+    + (root / 'Patches/loopback-candidate.swift').read_text(encoding='utf-8'))])
+
 patch = ''.join(''.join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
     fromfile='a/' + path, tofile='b/' + path)) for path, (old, new) in changes.items())
 destination = root / 'Patches/devicehub-media-diagnostics.patch'
